@@ -1,0 +1,43 @@
+﻿# OS-specific
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+*.lnk
+$RECYCLE.BIN/
+
+# macOS (in case of cross-platform)
+.DS_Store
+
+# IDE/editor
+.vscode/
+.idea/
+.history/
+
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+env/
+.python-version
+
+# Node/JS (common in mixed repos)
+node_modules/
+dist/
+build/
+
+# Logs & temp
+*.log
+*.tmp
+*.temp
+
+# Env & secrets
+.env
+.env.*
+
+# Trae IDE
+.trae/
+
+# Office temporary files
+~$*

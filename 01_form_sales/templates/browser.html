@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>リモートブラウザ</title>
+    <style>
+        body { font-family: sans-serif; display: flex; flex-direction: column; align-items: center; margin: 0; background-color: #f0f2f5; }
+        .container { width: 90%; max-width: 1300px; }
+        .controls { background-color: #fff; padding: 15px; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); margin-top: 20px; display: flex; align-items: center; gap: 15px; }
+        .browser-view { border: 1px solid #ccc; margin-top: 20px; width: 100%; height: 800px; background-color: #fff; background-image: url('data:image/gif;base64,R0lGODlhAQABAIAAAO/v7////yH5BAAAAAAALAAAAAABAAEAAAIBRAA7'); background-size: cover; display: flex; justify-content: center; align-items: center; }
+        #screenshot { max-width: 100%; max-height: 100%; object-fit: contain; }
+        #url-list { width: 300px; height: 150px; }
+        #current-url { font-weight: bold; color: #333; }
+        button { background-color: #007bff; color: white; border: none; padding: 10px 15px; border-radius: 5px; cursor: pointer; }
+        button:disabled { background-color: #ccc; cursor: not-allowed; }
+        .loader { font-size: 18px; color: #555; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>リモートブラウザ</h1>
+        <div class="controls">
+            <button id="load-urls-btn">1. URLリスト読込</button>
+            <select id="url-list" disabled></select>
+            <button id="prev-btn" disabled>← 前へ</button>
+            <button id="next-btn" disabled>次へ →</button>
+            <span id="current-url"></span>
+        </div>
+        <div class="browser-view" id="browser-view">
+            <div id="loader" class="loader">ここにスクリーンショットが表示されます</div>
+            <img id="screenshot" src="" alt="ブラウザのスクリーンショット" style="display:none;"/>
+        </div>
+    </div>
+
+    <script>
+        const sessionId = '{{ session_id }}';
+        let urls = [];
+        let currentIndex = -1;
+
+        const loadUrlsBtn = document.getElementById('load-urls-btn');
+        const urlList = document.getElementById('url-list');
+        const prevBtn = document.getElementById('prev-btn');
+        const nextBtn = document.getElementById('next-btn');
+        const currentUrlSpan = document.getElementById('current-url');
+        const screenshotImg = document.getElementById('screenshot');
+        const loader = document.getElementById('loader');
+        const browserView = document.getElementById('browser-view');
+
+        async function fetchScreenshot(url) {
+            loader.style.display = 'block';
+            screenshotImg.style.display = 'none';
+            currentUrlSpan.textContent = `読込中: ${url}`;
+            try {
+                const response = await fetch('/api/browse', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ url: url, session_id: sessionId })
+                });
+                if (!response.ok) {
+                    const error = await response.json();
+                    throw new Error(error.error || 'スクリーンショットの取得に失敗しました');
+                }
+                const imageBlob = await response.blob();
+                screenshotImg.src = URL.createObjectURL(imageBlob);
+                loader.style.display = 'none';
+                screenshotImg.style.display = 'block';
+                currentUrlSpan.textContent = `表示中 (${currentIndex + 1}/${urls.length}): ${url}`;
+            } catch (error) {
+                console.error('Error:', error);
+                loader.textContent = `エラー: ${error.message}`;
+                currentUrlSpan.textContent = 'エラーが発生しました';
+            }
+        }
+
+        function updateButtons() {
+            prevBtn.disabled = currentIndex <= 0;
+            nextBtn.disabled = currentIndex >= urls.length - 1;
+            urlList.disabled = urls.length === 0;
+        }
+
+        loadUrlsBtn.addEventListener('click', async () => {
+            loadUrlsBtn.disabled = true;
+            loadUrlsBtn.textContent = '読込中...';
+            try {
+                const response = await fetch('/api/get_urls');
+                urls = await response.json();
+                if (response.ok) {
+                    urlList.innerHTML = urls.map((url, index) => `<option value="${index}">${url}</option>`).join('');
+                    currentIndex = 0;
+                    updateButtons();
+                    if (urls.length > 0) {
+                        urlList.value = currentIndex;
+                        fetchScreenshot(urls[currentIndex]);
+                    }
+                } else {
+                    alert(`エラー: ${urls.error}`);
+                }
+            } catch (error) {
+                console.error('Error:', error);
+                alert('URLリストの読み込みに失敗しました。');
+            } finally {
+                loadUrlsBtn.disabled = false;
+                loadUrlsBtn.textContent = '1. URLリスト読込';
+            }
+        });
+
+        urlList.addEventListener('change', () => {
+            currentIndex = parseInt(urlList.value, 10);
+            fetchScreenshot(urls[currentIndex]);
+            updateButtons();
+        });
+
+        prevBtn.addEventListener('click', () => {
+            if (currentIndex > 0) {
+                currentIndex--;
+                urlList.value = currentIndex;
+                fetchScreenshot(urls[currentIndex]);
+                updateButtons();
+            }
+        });
+
+        nextBtn.addEventListener('click', () => {
+            if (currentIndex < urls.length - 1) {
+                currentIndex++;
+                urlList.value = currentIndex;
+                fetchScreenshot(urls[currentIndex]);
+                updateButtons();
+            }
+        });
+
+        // ページを離れるときにブラウザを閉じる
+        window.addEventListener('beforeunload', () => {
+            navigator.sendBeacon('/api/close_browser', JSON.stringify({ session_id: sessionId }));
+        });
+
+        updateButtons();
+    </script>
+</body>
+</html>
